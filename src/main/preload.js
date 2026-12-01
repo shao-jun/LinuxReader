@@ -37,5 +37,7 @@ contextBridge.exposeInMainWorld('linuxreader', {
   onOpenExternal: (cb) => ipcRenderer.on('book:open-external', (e, p) => cb(p)),
   onImportFailed: (cb) => ipcRenderer.on('book:import-failed', (e, m) => cb(m)),
   onWinState: (cb) => ipcRenderer.on('win:state', (e, s) => cb(s)),
-  onImportProgress: (cb) => ipcRenderer.on('import:progress', (e, p) => cb(p))
+  onImportProgress: (cb) => ipcRenderer.on('import:progress', (e, p) => cb(p)),
+  preparePdf: (id) => ipcRenderer.invoke('pdf:prepare', id),
+  onPdfPrepared: (cb) => ipcRenderer.on('pdf:prepared', (e, r) => cb(r))
 });

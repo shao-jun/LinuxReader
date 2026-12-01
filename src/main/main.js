@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 
 const store = require('./store');
+const pdfpass = require('./pdfpass');
 const { unzipTo, sanitizeHtml, sha1File } = require('./epub');
 const { runSync } = require('./sync');
 
@@ -98,14 +99,11 @@ function setupProtocol() {
       return f ? serveFile(f, true) : new Response('Forbidden', { status: 403 });
     }
     // linuxreader://local/book/<id>/file  -> 原始 epub/pdf
+    // PDF 若被「禁止复制」权限位锁住，优先送解码后的副本
     m = p.match(/^\/book\/([A-Za-z0-9_-]+)\/file$/);
     if (m) {
-      const dir = store.bookDir(m[1]);
-      for (const n of ['book.pdf', 'book.epub']) {
-        const f = path.join(dir, n);
-        if (fs.existsSync(f)) return serveFile(f);
-      }
-      return new Response('Not Found', { status: 404 });
+      const f = pdfpass.readable(m[1]);
+      return f ? serveFile(f) : new Response('Not Found', { status: 404 });
     }
     // linuxreader://local/book/<id>/cover  -> 封面图片
     m = p.match(/^\/book\/([A-Za-z0-9_-]+)\/cover$/);
@@ -238,6 +236,13 @@ function registerIpc() {
     return true;
   });
 
+  // PDF 是否被「禁止复制」权限位锁住：必要时后台重写一份可复制的副本
+  ipcMain.handle('pdf:prepare', (e, id) => {
+    const r = pdfpass.prepare(id, (res) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('pdf:prepared', res);
+    });
+    return r.state;
+  });
   ipcMain.handle('book:meta', (e, id) => store.readJson(path.join(store.bookDir(id), 'meta.json'), null));
   ipcMain.handle('book:meta-save', (e, id, meta) => {
     store.writeJson(path.join(store.bookDir(id), 'meta.json'), meta);

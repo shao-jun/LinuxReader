@@ -283,16 +283,34 @@ const Reader = (() => {
     touchLibrary();
   }
 
-  function showPdf(meta) {
-    frame().classList.add('hidden');
+  function pdfEmbed(id, note) {
     const host = $('#pdf-host');
     host.classList.remove('hidden');
-    host.innerHTML = '<div class="pdf-note"><span>' + esc(meta.title || '') + ' · PDF（原样显示）</span>' +
-      '<span>翻页与缩放在阅读区内完成</span></div>' +
-      '<embed src="linuxreader://local/book/' + R.id + '/file" type="application/pdf">';
+    host.innerHTML = '<div class="pdf-note"><span>' + esc(note.title || '') + ' · PDF</span>' +
+      '<span>' + esc(note.hint || '翻页与缩放在阅读区内完成') + '</span></div>' +
+      '<embed src="linuxreader://local/book/' + id + '/file?v=' + Date.now() + '" type="application/pdf">';
+  }
+
+  function showPdf(meta) {
+    frame().classList.add('hidden');
+    R.pdfNote = { title: meta.title || '', hint: '翻页与缩放在阅读区内完成' };
+    pdfEmbed(R.id, R.pdfNote);
     $('#rb-chapter').textContent = 'PDF';
     $('#rb-pages').textContent = '';
     $('#progress').value = 0;
+    // 这份 PDF 若禁止复制，后台重写成可复制副本；做完自动刷新视图
+    const id = R.id;
+    if (api.preparePdf) {
+      Promise.resolve(api.preparePdf(id)).then((state) => {
+        if (state === 'running' && R.id === id) {
+          R.pdfNote.hint = '这份 PDF 带「禁止复制」权限，正在本机生成可复制副本（约 1–2 分钟），完成后自动刷新';
+          pdfEmbed(id, R.pdfNote);
+        } else if (state === 'no-gs' && R.id === id) {
+          R.pdfNote.hint = '这份 PDF 带「禁止复制」权限：装 ghostscript 后可自动解除';
+          pdfEmbed(id, R.pdfNote);
+        }
+      }).catch(() => {});
+    }
   }
 
   function close() {
@@ -1741,6 +1759,14 @@ const Reader = (() => {
   /* ============================ 事件绑定 ============================ */
   function init() {
     bindStageResize();
+    // PDF「禁止复制」副本生成好了：自动换成可复制的版本
+    if (api.onPdfPrepared) api.onPdfPrepared((res) => {
+      if (!R.id || !res || res.id !== R.id) return;
+      if (!R.meta || R.meta.type !== 'pdf') return;
+      R.pdfNote.hint = res.ok ? '已解除复制限制：现在可以选中文字复制' : '解除复制限制失败（仍按原样只读显示）';
+      pdfEmbed(R.id, R.pdfNote);
+      if (res.ok) toast('PDF 可以复制文字了');
+    });
     $('#btn-back-lib').onclick = () => close();
     $('#zone-prev').onclick = () => turn(-1);
     $('#zone-next').onclick = () => turn(1);
