@@ -428,8 +428,12 @@ const Reader = (() => {
       body *:not(a) { color:inherit !important; }
       section.lr-seg + section.lr-seg { margin-top:2.6em; padding-top:1.4em; border-top:1px solid rgba(128,128,128,.22); }
       body p, body li, body dd, body blockquote { font-weight:${weight} !important; letter-spacing:${ls}px !important; word-spacing:${ws}px !important; }
-      body b, body strong, body h1, body h2, body h3 { font-weight:${Math.min(900, weight + 200)} !important; }
-      body h1, body h2, body h3 { line-height:1.4 !important; }
+      /* 强调：直接在 600 上几乎看不出粗细（系统字体缺 bold 面时是合成加粗，600 合成得极轻），
+         所以统一抬到 700 起，正文越粗强调越粗，深色主题下才明显 */
+      body b, body strong, body h1, body h2, body h3, body h4, body h5, body h6, body th, body dt, body legend {
+             font-weight:${Math.min(900, Math.max(700, weight + 300))} !important;
+             ${t.dark ? '-webkit-text-stroke:0.25px currentColor;' : ''} }
+      body h1, body h2, body h3, body h4, body h5, body h6 { line-height:1.4 !important; }
       body img, body svg, body video { max-width:100% !important; height:auto !important; }
       body a { color:${th.text} !important; text-decoration:underline; text-decoration-color:rgba(128,128,128,.4); }
       body pre, body code { font-family:"Source Code Pro",Menlo,monospace !important; white-space:pre-wrap; }
