@@ -4,7 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const DATA_DIR = path.join(os.homedir(), '.local', 'share', 'linuxreader');
+// LR_DATA 仅供开发/测试用：指向临时目录，避免测试写坏真实书库和设置
+const DATA_DIR = process.env.LR_DATA || path.join(os.homedir(), '.local', 'share', 'linuxreader');
 const BOOKS_DIR = path.join(DATA_DIR, 'books');
 
 function ensureDirs() {
