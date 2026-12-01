@@ -468,9 +468,12 @@ const Reader = (() => {
     R.layout.W = W; R.layout.H = H; R.layout.pad = pad;
 
     html.style.cssText = 'margin:0;padding:0;height:' + H + 'px;width:' + W + 'px;overflow:hidden;background:' + th.paper;
+    // 行宽：auto 完全跟随窗口（只留页边距），其余为显式上限，供不想行太长的人选
+    const measure = S.settings.measure || 'auto';
+    const cap = measure === 'narrow' ? 600 : measure === 'normal' ? 760 : measure === 'wide' ? 960 : 0;
     if (R.mode === 'paged') {
-      // 正文一栏不超过 760px，其余作为页边距；每页步长恒为 W
-      const cw = Math.max(280, Math.min(W - 2 * pad, 760));
+      // 每页步长恒为 W；正文栏宽由窗口和页边距决定
+      const cw = Math.max(280, cap ? Math.min(W - 2 * pad, cap) : W - 2 * pad);
       const M = Math.round((W - cw) / 2);
       const gap = W - cw;
       const padY = Math.round(H * 0.055);
@@ -490,7 +493,7 @@ const Reader = (() => {
       const SW = Math.max(body.scrollWidth, html.scrollWidth);
       R.pages = Math.max(1, Math.ceil((SW - M) / W));
     } else {
-      const cw = Math.min(W - 2 * pad, 720);
+      const cw = Math.max(280, cap ? Math.min(W - 2 * pad, cap) : W - 2 * pad);
       body.style.cssText = [
         'width:' + cw + 'px', 'height:auto', 'overflow:visible', 'background:' + th.paper
       ].join(';');
@@ -1876,6 +1879,12 @@ const Reader = (() => {
       row('letterSpacing', '字距', 0, 30, 1) +
       row('wordSpacing', '词距', 0, 60, 1) +
       row('margin', '页边距', 2, 18, 1) +
+      '<div class="aa-row"><span class="aa-label">行宽</span><div class="font-picks" style="flex:1">' +
+        '<button data-tc="measure" data-v="auto" title="一行几个字随窗口宽度变化">跟随窗口</button>' +
+        '<button data-tc="measure" data-v="narrow">窄</button>' +
+        '<button data-tc="measure" data-v="normal">适中</button>' +
+        '<button data-tc="measure" data-v="wide">宽</button>' +
+      '</div></div>' +
       '<div class="aa-section-title">翻页方式</div>' +
       '<div class="aa-row"><div class="font-picks" style="flex:1">' +
         '<button data-tc="transition" data-v="slide">滑动</button>' +
@@ -1911,6 +1920,8 @@ const Reader = (() => {
         el.onclick = () => { S.settings.weight = Number(S.settings.weight) >= 600 ? 400 : 700; afterTypeChange(root); };
       } else if (kind === 'smooth') {
         el.onclick = () => { S.settings.smooth = !(S.settings.smooth !== false); syncSettingsUi(root); saveSettings(); };
+      } else if (kind === 'measure') {
+        el.onclick = () => { S.settings.measure = el.dataset.v; afterTypeChange(root); };
       } else if (kind === 'appearance') {
         el.onclick = () => { S.settings.appearance = el.dataset.v; applyChromeTheme(); syncSettingsUi(root); saveSettings(); };
       } else if (kind === 'transition') {
@@ -1950,6 +1961,7 @@ const Reader = (() => {
     const s = S.settings;
     $$('[data-tc="theme"]', r).forEach((b) => b.classList.toggle('on', b.dataset.v === s.theme));
     $$('[data-tc="font"]', r).forEach((b) => b.classList.toggle('on', b.dataset.v === s.font));
+    $$('[data-tc="measure"]', r).forEach((b) => b.classList.toggle('on', b.dataset.v === (s.measure || 'auto')));
     $$('[data-tc="appearance"]', r).forEach((b) => b.classList.toggle('on', b.dataset.v === (s.appearance || 'light')));
     const tr = s.mode === 'scroll' ? 'scroll' : (s.transition || 'slide');
     $$('[data-tc="transition"]', r).forEach((b) => b.classList.toggle('on', b.dataset.v === tr));

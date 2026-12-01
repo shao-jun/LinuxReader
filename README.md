@@ -6,7 +6,7 @@ Linux 桌面的电子书阅读器，EPUB 与 PDF，做得像 Apple 图书那样�
 可微调的排版、四色高亮与笔记、左侧目录/书签/高亮三栏、歌词式跟读、平滑滚动，
 书籍与笔记可以用你自己的云盘（WebDAV）或本地目录同步。
 
-- 打包好的 deb：[`dist/linuxreader_1.0.8_amd64.deb`](dist/linuxreader_1.0.8_amd64.deb)（约 68MB，自带 Electron 运行时，装完即用）
+- 打包好的 deb：[`dist/linuxreader_1.0.9_amd64.deb`](dist/linuxreader_1.0.9_amd64.deb)（约 68MB，自带 Electron 运行时，装完即用）
 - 项目地址：<https://github.com/shao-jun/LinuxReader>
 - 许可证：MIT © 2026 ftosoft
 
@@ -15,7 +15,7 @@ Linux 桌面的电子书阅读器，EPUB 与 PDF，做得像 Apple 图书那样�
 从仓库里下载 deb（或自己跑 `./build/build-deb.sh` 生成），然后：
 
 ```bash
-sudo dpkg -i linuxreader_1.0.8_amd64.deb     # 依赖报错时补 sudo apt -f install
+sudo dpkg -i linuxreader_1.0.9_amd64.deb     # 依赖报错时补 sudo apt -f install
 ```
 
 装完后应用菜单里出现 **LinuxReader**，`.epub` 双击默认用它打开
@@ -41,7 +41,7 @@ linuxreader                  # 打开书库
 
 **排版（Aa 面板）**
 - 六套主题：原始、安静、纸张、粗体、平静、专注；每套自带一整套默认排版
-- 切主题后仍可逐项微调：字体（宋体/黑体/楷体/仿宋）、粗体开关、字号、行距、字距、词距、页边距
+- 切主题后仍可逐项微调：字体（宋体/黑体/楷体/仿宋）、粗体开关、字号、行距、字距、词距、页边距、行宽（跟随窗口 / 窄 / 适中 / 宽）
 - 界面外观：浅色 / 深色 / 跟随系统
 - 「恢复该主题的默认排版」一键回到预设
 

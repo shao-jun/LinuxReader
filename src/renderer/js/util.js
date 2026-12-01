@@ -10,14 +10,14 @@ const S = {
     theme: 'original',
     appearance: 'light',
     font: 'serif', weight: 400,
-    fontSize: 19, lineHeight: 1.62, letterSpacing: 0.1, wordSpacing: 0, margin: 8,
+    fontSize: 19, lineHeight: 1.62, letterSpacing: 0.1, wordSpacing: 0, margin: 8, measure: 'auto',
     mode: 'paged', transition: 'slide', smooth: true, autoSync: false, syncIntervalMin: 30
   },
   sync: { type: '', url: '', user: '', pass: '', dir: '', auto: false, rejectUnauthorized: true },
   tts: null,
   shelf: 'all', collectionId: null, viewMode: 'grid', sort: 'recent', search: '', tag: null,
   book: null,
-  version: '1.0.8',
+  version: '1.0.9',
   home: ''
 };
 
