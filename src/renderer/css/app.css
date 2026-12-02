@@ -548,3 +548,35 @@ input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.15); }
 .link { color: var(--accent); font-size: 12px; text-decoration: none; }
 .link:hover { text-decoration: underline; }
 
+
+/* PDF 按页笔记对话框 */
+#pdf-note-dlg {
+  position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .28); animation: pop .12s ease-out;
+}
+#pdf-note-dlg.hidden { display: none; }
+#pdf-note-dlg .pn-box {
+  width: 460px; max-width: calc(100vw - 40px); padding: 16px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-lg);
+}
+#pdf-note-dlg .pn-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13.5px; }
+#pdf-note-dlg .pn-pg { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+#pdf-note-dlg #pn-page {
+  width: 66px; height: 24px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); font-family: inherit; font-size: 12.5px; padding: 0 6px; outline: none;
+}
+#pdf-note-dlg #pn-page:focus { border-color: var(--accent); }
+#pdf-note-dlg .pn-x { width: 24px; height: 24px; border-radius: 6px; font-size: 16px; color: var(--muted); }
+#pdf-note-dlg .pn-x:hover { background: var(--hover); color: var(--text); }
+#pdf-note-dlg .pn-swatches { display: flex; gap: 8px; margin-bottom: 10px; }
+#pdf-note-dlg .pn-sw { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; }
+#pdf-note-dlg .pn-sw.on { border-color: var(--text); }
+#pdf-note-dlg textarea {
+  width: 100%; margin-bottom: 8px; resize: vertical; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); padding: 8px; font-size: 13px; line-height: 1.6;
+  font-family: inherit; outline: none;
+}
+#pdf-note-dlg textarea:focus { border-color: var(--accent); }
+#pdf-note-dlg .pn-row { display: flex; align-items: center; gap: 8px; }
+#pdf-note-dlg .pn-sp { flex: 1; }
+#btn-add-pdf-note.hidden { display: none; }

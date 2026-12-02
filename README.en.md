@@ -7,7 +7,7 @@ seamless scrolling, and sync of books and annotations to your own cloud (WebDAV)
 
 **English** | [简体中文](README.md)
 
-- Prebuilt deb: [`dist/linuxreader_1.0.14_amd64.deb`](dist/linuxreader_1.0.14_amd64.deb) (~68 MB, bundles the Electron runtime — install and run)
+- Prebuilt deb: [`dist/linuxreader_1.0.15_amd64.deb`](dist/linuxreader_1.0.15_amd64.deb) (~68 MB, bundles the Electron runtime — install and run)
 - Project: <https://github.com/shao-jun/LinuxReader>
 - License: MIT © 2026 ftosoft
 
@@ -16,7 +16,7 @@ seamless scrolling, and sync of books and annotations to your own cloud (WebDAV)
 Download the deb from this repo (or build it yourself with `./build/build-deb.sh`), then:
 
 ```bash
-sudo dpkg -i linuxreader_1.0.14_amd64.deb     # if dependencies are missing: sudo apt -f install
+sudo dpkg -i linuxreader_1.0.15_amd64.deb     # if dependencies are missing: sudo apt -f install
 ```
 
 After installation **LinuxReader** appears in the application menu and `.epub` files open in it by default
@@ -38,6 +38,8 @@ if a book has no cover metadata but its first page is a single full-page image, 
 
 **Reading**
 - EPUB and PDF (PDF is embedded as-is; if a PDF forbids copying, a copyable version is rebuilt locally via ghostscript on first open)
+- For PDFs the sidebar is a page list, and the right-click menu offers "add note / bookmark this page / copy this page / copy the book".
+  The embedded PDF viewer exposes no text selection, so instead of highlights you get per-page notes (quote + your own words); click a card to jump back
 - Two reading modes: paged and continuous scroll; four page-turn effects: slide, page, fade, scroll
 - Seamless scrolling: adjacent chapters are appended into the same document, so reaching the end of a
   chapter simply continues into the next one — no reload, no jump; chapters are pre-fetched in both

@@ -245,6 +245,8 @@ const Reader = (() => {
     R.ann = await api.annotations(id) || { version: 1, items: [], bookmarks: [] };
     R.ann.items = R.ann.items || [];
     R.ann.bookmarks = R.ann.bookmarks || [];
+    R.ann.pdfNotes = R.ann.pdfNotes || [];
+    R.ann.pdfMarks = R.ann.pdfMarks || [];
     R.textCache.clear();
     R.searchIndex = null;
     R.nodes = null;
@@ -263,6 +265,7 @@ const Reader = (() => {
 
     if (meta.type === 'pdf') return showPdf(meta);
     if (stage()) stage().classList.remove('pdf-mode');
+    $('#btn-add-pdf-note').classList.add('hidden');
 
     if (!R.chapters.length) {
       const parsed = await parseStructure(id);
@@ -310,6 +313,8 @@ const Reader = (() => {
     $('#rb-chapter').textContent = 'PDF';
     $('#rb-pages').textContent = '';
     $('#progress').value = 0;
+    $('#btn-add-pdf-note').classList.remove('hidden');
+    renderNotes(); renderBookmarks(); updateBookmarkBtn();
     // 这份 PDF 若禁止复制，后台重写成可复制副本；做完自动刷新视图
     const id = R.id;
     if (api.preparePdf) {
@@ -335,6 +340,8 @@ const Reader = (() => {
     if (stage()) stage().classList.remove('pdf-mode');
     R.pdfMode = false;
     R.pdfPages = 0;
+    $('#btn-add-pdf-note').classList.add('hidden');
+    closePdfDlg();
     R.id = null;
     frame().src = 'about:blank';
     const host = $('#pdf-host');
@@ -1001,6 +1008,7 @@ const Reader = (() => {
     em.setAttribute('src', base + '#page=' + n);
     $$('#toc-list .toc-item').forEach((b) => b.classList.toggle('cur', Number(b.dataset.page) === n));
     updateHeader();
+    updateBookmarkBtn();
   }
 
   function renderPdfToc() {
@@ -1046,7 +1054,7 @@ const Reader = (() => {
 
   function renderBookmarks() {
     const box = $('#bookmark-list');
-    if (R.pdfMode) { box.innerHTML = '<div class="note-empty">PDF 暂时不支持书签和笔记，<br>目录里可以直接跳页。</div>'; return; }
+    if (R.pdfMode) return renderPdfMarks();
     const list = (R.ann.bookmarks || []).slice().sort((a, b) => a.chapter - b.chapter || a.offset - b.offset);
     if (!list.length) { box.innerHTML = '<div class="note-empty">还没有书签。<br>阅读时点顶部的「书签」即可添加当前页。</div>'; return; }
     box.innerHTML = list.map((b) =>
@@ -1072,10 +1080,174 @@ const Reader = (() => {
     });
   }
 
+  /* ---- PDF：没法拿选区做高亮，就按页记笔记 ---- */
+  const PDF_COLORS = { yellow: '#ffd60a', green: '#7fd36a', blue: '#6eafff', pink: '#ff8cb4' };
+
+  function renderPdfMarks() {
+    const box = $('#bookmark-list');
+    const list = (R.ann.pdfMarks || []).slice().sort((a, b) => a.page - b.page);
+    if (!list.length) {
+      box.innerHTML = '<div class="note-empty">还没有书签。<br>看 PDF 时点顶部「书签」，就记住当前页。</div>';
+      return;
+    }
+    box.innerHTML = list.map((b) =>
+      '<div class="note-card" data-page="' + b.page + '" style="border-left-color:#ffd60a">' +
+      '<div class="nc-quote">第 ' + b.page + ' 页</div>' +
+      (b.quote ? '<div class="nc-note">' + esc(b.quote) + '</div>' : '') +
+      '<div class="nc-meta"><span>' + esc(fmtDate(b.createdAt)) + '</span>' +
+      '<button class="nc-del" data-del="' + b.id + '">删除</button></div></div>'
+    ).join('');
+    $$('#bookmark-list .note-card').forEach((card) => {
+      card.onclick = (e) => { if (!e.target.dataset.del) jumpPdfPage(Number(card.dataset.page)); };
+    });
+    $$('#bookmark-list [data-del]').forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        R.ann.pdfMarks = (R.ann.pdfMarks || []).filter((x) => x.id !== btn.dataset.del);
+        await saveAnnotations(); renderPdfMarks(); updateBookmarkBtn();
+      };
+    });
+  }
+
+  function renderPdfNotes() {
+    const box = $('#notes-list');
+    let list = (R.ann.pdfNotes || []).slice();
+    if (notesFilter === 'note') list = list.filter((a) => (a.note || '').trim());
+    if (notesFilter === 'highlight') list = list.filter((a) => !(a.note || '').trim());
+    list.sort((a, b) => a.page - b.page || (a.createdAt || 0) - (b.createdAt || 0));
+    if (!list.length) {
+      box.innerHTML = '<div class="note-empty">还没有笔记。<br><br>PDF 阅读器不给选区，没法像 EPUB 那样划词高亮；<br>' +
+        '在 PDF 上右键 →「添加笔记」，或点上面「＋」按页记一条。</div>';
+      return;
+    }
+    box.innerHTML = list.map((a) =>
+      '<div class="note-card" data-id="' + a.id + '" style="border-left-color:' + (PDF_COLORS[a.color] || PDF_COLORS.yellow) + '">' +
+      '<div class="nc-quote">' + (a.quote ? esc(a.quote) : '第 ' + a.page + ' 页') + '</div>' +
+      ((a.note || '').trim() ? '<div class="nc-note">' + esc(a.note) + '</div>' : '') +
+      '<div class="nc-meta"><span>第 ' + a.page + ' 页 · ' + esc(fmtDate(a.createdAt)) + '</span>' +
+      '<button class="nc-del" data-edit="' + a.id + '">编辑</button>' +
+      '<button class="nc-del" data-del="' + a.id + '">删除</button></div></div>'
+    ).join('');
+    $$('#notes-list .note-card').forEach((card) => {
+      card.onclick = (e) => {
+        if (e.target.dataset.del || e.target.dataset.edit) return;
+        const a = (R.ann.pdfNotes || []).find((x) => x.id === card.dataset.id);
+        if (a) jumpPdfPage(a.page);
+      };
+    });
+    $$('#notes-list [data-edit]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const a = (R.ann.pdfNotes || []).find((x) => x.id === btn.dataset.edit);
+        if (a) openPdfNote(a.page, a);
+      };
+    });
+    $$('#notes-list [data-del]').forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        R.ann.pdfNotes = (R.ann.pdfNotes || []).filter((x) => x.id !== btn.dataset.del);
+        await saveAnnotations(); renderPdfNotes();
+      };
+    });
+  }
+
+  let pdfDlgPage = 0, pdfDlgColor = 'yellow', pdfDlgAnn = null;
+
+  function ensurePdfDlg() {
+    let dlg = $('#pdf-note-dlg');
+    if (dlg) return dlg;
+    dlg = document.createElement('div');
+    dlg.id = 'pdf-note-dlg';
+    dlg.className = 'hidden';
+    dlg.innerHTML =
+      '<div class="pn-box">' +
+        '<div class="pn-head"><b id="pn-title">记一条</b>' +
+        '<span class="pn-pg">第 <input id="pn-page" type="number" min="1" step="1"> 页</span>' +
+        '<span class="pn-sp"></span><button class="pn-x" id="pn-x" title="关闭">×</button></div>' +
+        '<div class="pn-swatches">' +
+          Object.keys(PDF_COLORS).map((c) => '<button class="pn-sw" data-color="' + c + '" style="background:' + PDF_COLORS[c] + '"></button>').join('') +
+        '</div>' +
+        '<textarea id="pn-quote" rows="3" placeholder="摘录（在 PDF 里选中文字按 Ctrl+C，再点下面「粘贴剪贴板」）"></textarea>' +
+        '<textarea id="pn-note" rows="4" placeholder="写下你的想法…"></textarea>' +
+        '<div class="pn-row"><button class="btn ghost" id="pn-paste">粘贴剪贴板</button><span class="pn-sp"></span>' +
+        '<button class="btn ghost" id="pn-cancel">取消</button><button class="btn primary" id="pn-save">保存</button></div>' +
+      '</div>';
+    document.body.appendChild(dlg);
+    dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) closePdfDlg(); });
+    $('#pn-x').onclick = closePdfDlg;
+    $('#pn-cancel').onclick = closePdfDlg;
+    $('#pn-paste').onclick = async () => {
+      const t = api.clipText ? await Promise.resolve(api.clipText()).catch(() => '') : '';
+      if (!t) return toast('剪贴板里没有文字');
+      const q = $('#pn-quote');
+      q.value = (q.value ? q.value + '\n' : '') + t.trim();
+    };
+    $$('#pdf-note-dlg .pn-sw').forEach((b) => {
+      b.onclick = () => { pdfDlgColor = b.dataset.color; paintPdfSwatches(); };
+    });
+    $('#pn-save').onclick = async () => {
+      const quote = $('#pn-quote').value.trim();
+      const note = $('#pn-note').value.trim();
+      if (!quote && !note) return toast('写点东西再保存');
+      const pageNow = Math.max(1, Math.min(Number($('#pn-page').value) || pdfDlgPage, R.pdfPages || 999999));
+      if (pdfDlgAnn) {
+        pdfDlgAnn.page = pageNow; pdfDlgAnn.quote = quote; pdfDlgAnn.note = note; pdfDlgAnn.color = pdfDlgColor; pdfDlgAnn.updatedAt = Date.now();
+      } else {
+        R.ann.pdfNotes.push({ id: uid('p'), page: pageNow, quote, note, color: pdfDlgColor, createdAt: Date.now() });
+      }
+      await saveAnnotations();
+      const wasNew = !pdfDlgAnn;
+      closePdfDlg();
+      renderPdfNotes();
+      if (wasNew) setSide('notes', true);
+      toast('笔记已保存');
+    };
+    return dlg;
+  }
+
+  function paintPdfSwatches() {
+    $$('#pdf-note-dlg .pn-sw').forEach((b) => b.classList.toggle('on', b.dataset.color === pdfDlgColor));
+  }
+
+  function closePdfDlg() {
+    const dlg = $('#pdf-note-dlg');
+    if (dlg) dlg.classList.add('hidden');
+    pdfDlgAnn = null;
+  }
+
+  async function openPdfNote(page, edit) {
+    const dlg = ensurePdfDlg();
+    pdfDlgPage = page || R.pdfPage || 1;
+    pdfDlgAnn = edit || null;
+    pdfDlgColor = (edit && edit.color) || 'yellow';
+    $('#pn-title').textContent = edit ? '改笔记' : '记一条';
+    const pg = $('#pn-page');
+    pg.value = pdfDlgPage;
+    if (R.pdfPages) { pg.max = R.pdfPages; }
+    $('#pn-quote').value = (edit && edit.quote) || '';
+    $('#pn-note').value = (edit && edit.note) || '';
+    paintPdfSwatches();
+    dlg.classList.remove('hidden');
+    $('#pn-note').focus();
+    // 剪贴板里如果正是这页的文字，直接当摘录（通常是先 Ctrl+C 再记笔记）
+    if (!edit && api.clipText && api.pdfText) {
+      try {
+        const [clip, pageText] = await Promise.all([
+          Promise.resolve(api.clipText()), Promise.resolve(api.pdfText(R.id, pdfDlgPage))
+        ]);
+        const norm = (t) => (t || '').replace(/\s+/g, '');
+        const c = (clip || '').trim();
+        if (c && c.length >= 6 && c.length <= 3000 && norm(pageText).includes(norm(c).slice(0, 40))) {
+          $('#pn-quote').value = c;
+        }
+      } catch (err) {}
+    }
+  }
+
   let notesFilter = 'all';
   function renderNotes() {
     const box = $('#notes-list');
-    if (R.pdfMode) { box.innerHTML = '<div class="note-empty">PDF 暂时不支持高亮和笔记，<br>目录里可以直接跳页。</div>'; return; }
+    if (R.pdfMode) return renderPdfNotes();
     let list = R.ann.items.filter((a) => !a.deletedAt);
     if (notesFilter === 'note') list = list.filter((a) => a.note && a.note.trim());
     if (notesFilter === 'highlight') list = list.filter((a) => !a.note || !a.note.trim());
@@ -1726,6 +1898,27 @@ const Reader = (() => {
 
   /* ============================ 书签 ============================ */
   async function toggleBookmark() {
+    if (R.pdfMode) {
+      const page = R.pdfPage || 1;
+      R.ann.pdfMarks = R.ann.pdfMarks || [];
+      const exist = R.ann.pdfMarks.find((b) => b.page === page);
+      if (exist) {
+        R.ann.pdfMarks = R.ann.pdfMarks.filter((b) => b.id !== exist.id);
+        await saveAnnotations(); toast('已移除书签');
+      } else {
+        const mk = { id: uid('m'), page, quote: '', createdAt: Date.now() };
+        R.ann.pdfMarks.push(mk);
+        await saveAnnotations(); toast('已添加书签：第 ' + page + ' 页');
+        if (api.pdfText) {
+          Promise.resolve(api.pdfText(R.id, page)).then((t) => {
+            const line = (t || '').split('\n').map((x) => x.trim()).filter((x) => x.length > 2)[0] || '';
+            if (line) { mk.quote = line.slice(0, 70); saveAnnotations(); renderPdfMarks(); }
+          }).catch(() => {});
+        }
+      }
+      renderPdfMarks(); updateBookmarkBtn();
+      return;
+    }
     if (!R.ready) return;
     const off = currentOffset();
     const bloc = toLocalOff(off);
@@ -1749,6 +1942,11 @@ const Reader = (() => {
   }
 
   function updateBookmarkBtn() {
+    if (R.pdfMode) {
+      const on = (R.ann.pdfMarks || []).some((b) => b.page === (R.pdfPage || 1));
+      $('#btn-bookmark').classList.toggle('active', on);
+      return;
+    }
     const off = currentOffset();
     const on = R.ann.bookmarks.some((b) => b.chapter === R.chapterIndex && Math.abs(b.offset - off) < 400);
     $('#btn-bookmark').classList.toggle('active', on);
@@ -1835,13 +2033,17 @@ const Reader = (() => {
           const el = document.createElement('div');
           el.id = 'pdf-menu';
           el.className = 'sel-menu pdf-menu';
-          el.innerHTML = '<button class="txt" data-cmd="page">复制本页文字</button>' +
+          el.innerHTML = '<button class="txt" data-cmd="note">添加笔记…</button>' +
+            '<button class="txt" data-cmd="mark">标记本页为书签</button>' +
+            '<button class="txt" data-cmd="page">复制本页文字</button>' +
             '<button class="txt" data-cmd="all">复制整本书</button>';
           document.body.appendChild(el);
           el.addEventListener('click', (ev) => {
             const b = ev.target.closest('[data-cmd]');
             if (!b) return;
             hidePdfMenu();
+            if (b.dataset.cmd === 'note') { openPdfNote(R.pdfPage || 1, null); return; }
+            if (b.dataset.cmd === 'mark') { toggleBookmark(); return; }
             const whole = b.dataset.cmd === 'all';
             if (api.pdfCopyText) {
               Promise.resolve(api.pdfCopyText(R.id, whole ? 0 : (R.pdfPage || 1))).then((n) => {
@@ -1869,6 +2071,7 @@ const Reader = (() => {
     $('#btn-toc').onclick = () => setSide('toc');
     $('#btn-notes').onclick = () => setSide('notes');
     $('#btn-bookmark').onclick = toggleBookmark;
+    $('#btn-add-pdf-note').onclick = () => openPdfNote(R.pdfPage || 1, null);
     $('#btn-search-book').onclick = openSearch;
     $('#btn-close-search').onclick = closeSearch;
     $('#btn-karaoke').onclick = () => Karaoke.toggle();
@@ -1891,10 +2094,10 @@ const Reader = (() => {
       if (q) { openSearch(); $('#book-search-input').value = q; doSearch(); }
     };
 
-    $$('#notes-filter .chip').forEach((c) => {
+    $$('#notes-filter .chip[data-filter]').forEach((c) => {
       c.onclick = () => {
         notesFilter = c.dataset.filter;
-        $$('#notes-filter .chip').forEach((x) => x.classList.toggle('on', x === c));
+        $$('#notes-filter .chip[data-filter]').forEach((x) => x.classList.toggle('on', x === c));
         renderNotes();
       };
     });
@@ -2224,7 +2427,7 @@ const Reader = (() => {
     _dev: { layout, applyStyles, applySettings, captureAnchor, restoreAnchor, pointOfOffset, currentOffset, get R() { return R; } },
     get chapterIndex() { return R.chapterIndex; }, get doc() { return R.doc; },
     get ann() { return R.ann; }, get toc() { return R.toc; },
-    goPage, updateProgressUi, renderToc, renderNotes, doSearch, openSearch, closeSearch,
+    goPage, jumpPdfPage, updateProgressUi, renderToc, renderNotes, doSearch, openSearch, closeSearch,
     syncSettingsUi, saveSettings, layout, applyHighlights,
     typeControlsHtml, bindTypeControls, renderAaPanel, setSide, renderBookmarks, setMode
   };

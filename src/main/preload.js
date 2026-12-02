@@ -41,5 +41,7 @@ contextBridge.exposeInMainWorld('linuxreader', {
   preparePdf: (id) => ipcRenderer.invoke('pdf:prepare', id),
   pdfCopyText: (id, page) => ipcRenderer.invoke('pdf:copy-text', id, page),
   pdfPages: (id) => ipcRenderer.invoke('pdf:pages', id),
+  pdfText: (id, page) => ipcRenderer.invoke('pdf:text', id, page),
+  clipText: () => ipcRenderer.invoke('clip:text'),
   onPdfPrepared: (cb) => ipcRenderer.on('pdf:prepared', (e, r) => cb(r))
 });

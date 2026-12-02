@@ -6,7 +6,7 @@ Linux 桌面的电子书阅读器，EPUB 与 PDF，做得像 Apple 图书那样�
 可微调的排版、四色高亮与笔记、左侧目录/书签/高亮三栏、歌词式跟读、平滑滚动，
 书籍与笔记可以用你自己的云盘（WebDAV）或本地目录同步。
 
-- 打包好的 deb：[`dist/linuxreader_1.0.14_amd64.deb`](dist/linuxreader_1.0.14_amd64.deb)（约 68MB，自带 Electron 运行时，装完即用）
+- 打包好的 deb：[`dist/linuxreader_1.0.15_amd64.deb`](dist/linuxreader_1.0.15_amd64.deb)（约 68MB，自带 Electron 运行时，装完即用）
 - 项目地址：<https://github.com/shao-jun/LinuxReader>
 - 许可证：MIT © 2026 ftosoft
 
@@ -15,7 +15,7 @@ Linux 桌面的电子书阅读器，EPUB 与 PDF，做得像 Apple 图书那样�
 从仓库里下载 deb（或自己跑 `./build/build-deb.sh` 生成），然后：
 
 ```bash
-sudo dpkg -i linuxreader_1.0.14_amd64.deb     # 依赖报错时补 sudo apt -f install
+sudo dpkg -i linuxreader_1.0.15_amd64.deb     # 依赖报错时补 sudo apt -f install
 ```
 
 装完后应用菜单里出现 **LinuxReader**，`.epub` 双击默认用它打开
@@ -36,6 +36,8 @@ linuxreader                  # 打开书库
 
 **阅读**
 - EPUB 与 PDF（PDF 按原样嵌入显示；若 PDF 带「禁止复制」权限，首次打开会在本机重写一份可复制副本，需装 ghostscript）
+- PDF 的左侧栏是页码目录（点页码跳页）；右键可以「添加笔记 / 标记本页为书签 / 复制本页文字 / 复制整本书」。
+  PDF 内嵌阅读器不提供选区，所以划词高亮做不了，改用按页笔记：摘录（选中后 Ctrl+C，点「粘贴剪贴板」）+ 想法，卡片点一下跳回那一页
 - 翻页 / 滚动两种阅读方式；翻页动效四种：滑动、翻页、淡入淡出、滚动
 - 无缝滚动：相邻章节拼进同一个文档，滚到章末直接接着往下就是下一章，不会闪一下重新加载；滚动时前后各预取一章
 

@@ -251,6 +251,18 @@ function registerIpc() {
     require('electron').clipboard.writeText(text);
     return text.length;
   });
+  ipcMain.handle('pdf:text', (e, id, page) => {
+    const f = pdfpass.readable(id) || path.join(store.bookDir(id), 'book.pdf');
+    if (!fs.existsSync(f)) return '';
+    const args = page > 0 ? ['-f', String(page), '-l', String(page), f, '-'] : [f, '-'];
+    try {
+      const text = require('child_process').execFileSync('pdftotext', args, { timeout: 30000, maxBuffer: 64 * 1024 * 1024 }).toString();
+      return text.replace(/\n{3,}/g, '\n\n').trim();
+    } catch (err) { return ''; }
+  });
+  ipcMain.handle('clip:text', () => {
+    try { return require('electron').clipboard.readText() || ''; } catch (err) { return ''; }
+  });
   ipcMain.handle('pdf:pages', (e, id) => {
     const dir = store.bookDir(id);
     const f = path.join(dir, 'book.pdf');
