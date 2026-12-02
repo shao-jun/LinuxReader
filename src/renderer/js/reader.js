@@ -262,6 +262,7 @@ const Reader = (() => {
     hideSelMenu();
 
     if (meta.type === 'pdf') return showPdf(meta);
+    if (stage()) stage().classList.remove('pdf-mode');
 
     if (!R.chapters.length) {
       const parsed = await parseStructure(id);
@@ -293,6 +294,8 @@ const Reader = (() => {
 
   function showPdf(meta) {
     frame().classList.add('hidden');
+    // 翻页热区会盖住 PDF 阅读器自己的工具栏/缩略图，PDF 模式下要关掉
+    if (stage()) stage().classList.add('pdf-mode');
     R.pdfMode = true;
     R.pdfPage = 1;
     R.pdfPages = Number(meta.pages) || 0;
@@ -329,6 +332,7 @@ const Reader = (() => {
     hideSelMenu(); hideNotePop(); hideJumpBack();
     Karaoke.stop();
     R.ready = false;
+    if (stage()) stage().classList.remove('pdf-mode');
     R.pdfMode = false;
     R.pdfPages = 0;
     R.id = null;

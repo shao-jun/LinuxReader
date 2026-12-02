@@ -247,6 +247,7 @@ input, select { font-family: inherit; font-size: inherit; color: inherit; }
 .tap-zone:hover { background: linear-gradient(90deg, rgba(0,0,0,.035), transparent); }
 .tap-zone.next:hover { background: linear-gradient(270deg, rgba(0,0,0,.035), transparent); }
 .reader-stage.scroll-mode .tap-zone { display: none; }
+.reader-stage.pdf-mode .tap-zone { display: none; }   /* PDF 自带工具栏，别被翻页热区挡住 */
 
 .page-flash { position: absolute; inset: 0; pointer-events: none; background: var(--paper); opacity: 0; z-index: 6; }
 .page-flash.flash { animation: flash .22s ease-out; }
