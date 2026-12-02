@@ -293,8 +293,17 @@ const Reader = (() => {
 
   function showPdf(meta) {
     frame().classList.add('hidden');
+    R.pdfMode = true;
+    R.pdfPage = 1;
+    R.pdfPages = Number(meta.pages) || 0;
     R.pdfNote = { title: meta.title || '', hint: '翻页与缩放在阅读区内完成' };
     pdfEmbed(R.id, R.pdfNote);
+    if (api.pdfPages) {
+      Promise.resolve(api.pdfPages(R.id)).then((n) => {
+        if (R.id && n) { R.pdfPages = n; if (sideTab === 'toc') renderToc(); }
+      }).catch(() => {});
+    }
+    setSide(sideTab || 'toc', true);   // PDF 也要能开左侧栏（页码目录）
     $('#rb-chapter').textContent = 'PDF';
     $('#rb-pages').textContent = '';
     $('#progress').value = 0;
@@ -320,6 +329,8 @@ const Reader = (() => {
     hideSelMenu(); hideNotePop(); hideJumpBack();
     Karaoke.stop();
     R.ready = false;
+    R.pdfMode = false;
+    R.pdfPages = 0;
     R.id = null;
     frame().src = 'about:blank';
     const host = $('#pdf-host');
@@ -937,6 +948,10 @@ const Reader = (() => {
   }
 
   function updateHeader() {
+    if (R.pdfMode) {
+      $('#r-chapter').textContent = '第 ' + (R.pdfPage || 1) + ' / ' + (R.pdfPages || '?') + ' 页';
+      return;
+    }
     $('#r-chapter').textContent = chapterTitle(R.chapterIndex);
     $('#rb-chapter').textContent = chapterTitle(R.chapterIndex);
     $$('#toc-list .toc-item').forEach((b) => b.classList.toggle('cur', Number(b.dataset.ch) === R.chapterIndex));
@@ -974,7 +989,39 @@ const Reader = (() => {
   }
 
   /* ============================ 目录 / 笔记面板 ============================ */
+  function jumpPdfPage(n) {
+    const em = $('#pdf-host embed');
+    if (!em || !n) return;
+    const base = em.getAttribute('src').split('#')[0];
+    R.pdfPage = n;
+    em.setAttribute('src', base + '#page=' + n);
+    $$('#toc-list .toc-item').forEach((b) => b.classList.toggle('cur', Number(b.dataset.page) === n));
+    updateHeader();
+  }
+
+  function renderPdfToc() {
+    const box = $('#toc-list');
+    const total = R.pdfPages || 0;
+    if (!total) {
+      box.innerHTML = '<div class="note-empty">这本 PDF 还没读出页数。<br>点一下「目录」重试，或直接拖动 PDF 内部滚动。</div>';
+      return;
+    }
+    let html = '';
+    for (let i = 1; i <= total; i++) {
+      html += '<button class="toc-item" data-page="' + i + '" style="padding-left:10px">' +
+        '<span class="toc-label">第 ' + i + ' 页</span>' +
+        '<span class="toc-pct">' + Math.round(i / total * 100) + '%</span></button>';
+    }
+    box.innerHTML = html;
+    $$('#toc-list .toc-item').forEach((b) => {
+      b.onclick = () => jumpPdfPage(Number(b.dataset.page));
+      b.classList.toggle('cur', Number(b.dataset.page) === R.pdfPage);
+    });
+    updateHeader();
+  }
+
   function renderToc() {
+    if (R.pdfMode) return renderPdfToc();
     const box = $('#toc-list');
     const total = R.chapters.length || 1;
     box.innerHTML = R.toc.map((t, i) => {
@@ -995,6 +1042,7 @@ const Reader = (() => {
 
   function renderBookmarks() {
     const box = $('#bookmark-list');
+    if (R.pdfMode) { box.innerHTML = '<div class="note-empty">PDF 暂时不支持书签和笔记，<br>目录里可以直接跳页。</div>'; return; }
     const list = (R.ann.bookmarks || []).slice().sort((a, b) => a.chapter - b.chapter || a.offset - b.offset);
     if (!list.length) { box.innerHTML = '<div class="note-empty">还没有书签。<br>阅读时点顶部的「书签」即可添加当前页。</div>'; return; }
     box.innerHTML = list.map((b) =>
@@ -1023,6 +1071,7 @@ const Reader = (() => {
   let notesFilter = 'all';
   function renderNotes() {
     const box = $('#notes-list');
+    if (R.pdfMode) { box.innerHTML = '<div class="note-empty">PDF 暂时不支持高亮和笔记，<br>目录里可以直接跳页。</div>'; return; }
     let list = R.ann.items.filter((a) => !a.deletedAt);
     if (notesFilter === 'note') list = list.filter((a) => a.note && a.note.trim());
     if (notesFilter === 'highlight') list = list.filter((a) => !a.note || !a.note.trim());
@@ -1153,6 +1202,11 @@ const Reader = (() => {
     menu.style.top = y + 'px';
     menu.classList.remove('hidden');
   }
+  function hidePdfMenu() {
+    const m = $('#pdf-menu');
+    if (m) m.style.display = 'none';
+  }
+
   function hideSelMenu() { $('#sel-menu').classList.add('hidden'); R.selRange = null; }
   function hideNotePop() { $('#note-pop').classList.add('hidden'); }
 
@@ -1767,6 +1821,42 @@ const Reader = (() => {
       pdfEmbed(R.id, R.pdfNote);
       if (res.ok) toast('PDF 可以复制文字了');
     });
+    // PDF 是内嵌的 PDFium 插件，自身没有右键菜单，复制命令要转发给它
+    const pdfHost = $('#pdf-host');
+    if (pdfHost) {
+      pdfHost.addEventListener('contextmenu', (e) => {
+        if (!R.pdfMode) return;
+        e.preventDefault();
+        const m = $('#pdf-menu') || (() => {
+          const el = document.createElement('div');
+          el.id = 'pdf-menu';
+          el.className = 'sel-menu pdf-menu';
+          el.innerHTML = '<button class="txt" data-cmd="page">复制本页文字</button>' +
+            '<button class="txt" data-cmd="all">复制整本书</button>';
+          document.body.appendChild(el);
+          el.addEventListener('click', (ev) => {
+            const b = ev.target.closest('[data-cmd]');
+            if (!b) return;
+            hidePdfMenu();
+            const whole = b.dataset.cmd === 'all';
+            if (api.pdfCopyText) {
+              Promise.resolve(api.pdfCopyText(R.id, whole ? 0 : (R.pdfPage || 1))).then((n) => {
+                if (n) toast((whole ? '整本书' : '第 ' + (R.pdfPage || 1) + ' 页') + '的文字已复制（' + n + ' 字）');
+                else toast('没取到文字，可能这页是扫描图片');
+              }).catch(() => toast('复制失败'));
+            }
+          });
+          return el;
+        })();
+        const rect = pdfHost.getBoundingClientRect();
+        R.pdfXY = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        m.style.left = Math.min(e.clientX, window.innerWidth - 140) + 'px';
+        m.style.top = Math.min(e.clientY, window.innerHeight - 60) + 'px';
+        m.style.display = 'flex';
+        m.style.position = 'fixed';
+        setTimeout(() => document.addEventListener('mousedown', hidePdfMenu, { once: true }), 0);
+      });
+    }
     $('#btn-back-lib').onclick = () => close();
     $('#zone-prev').onclick = () => turn(-1);
     $('#zone-next').onclick = () => turn(1);

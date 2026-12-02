@@ -39,5 +39,7 @@ contextBridge.exposeInMainWorld('linuxreader', {
   onWinState: (cb) => ipcRenderer.on('win:state', (e, s) => cb(s)),
   onImportProgress: (cb) => ipcRenderer.on('import:progress', (e, p) => cb(p)),
   preparePdf: (id) => ipcRenderer.invoke('pdf:prepare', id),
+  pdfCopyText: (id, page) => ipcRenderer.invoke('pdf:copy-text', id, page),
+  pdfPages: (id) => ipcRenderer.invoke('pdf:pages', id),
   onPdfPrepared: (cb) => ipcRenderer.on('pdf:prepared', (e, r) => cb(r))
 });

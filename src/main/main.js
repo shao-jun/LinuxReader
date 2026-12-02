@@ -236,6 +236,37 @@ function registerIpc() {
     return true;
   });
 
+  // PDF 阅读器（PDFium 扩展）是 guest view，main 侧拿不到它的选区，
+  // 所以右键菜单走「按页抽文字」这条路：pdftotext 抽出来直接进剪贴板
+  ipcMain.handle('pdf:copy-text', (e, id, page) => {
+    const f = pdfpass.readable(id) || path.join(store.bookDir(id), 'book.pdf');
+    if (!fs.existsSync(f)) return 0;
+    const args = page > 0 ? ['-f', String(page), '-l', String(page), f, '-'] : [f, '-'];
+    let text = '';
+    try {
+      text = require('child_process').execFileSync('pdftotext', args, { timeout: 30000, maxBuffer: 64 * 1024 * 1024 }).toString();
+    } catch (err) { return 0; }
+    text = text.replace(/\n{3,}/g, '\n\n').trim();
+    if (!text) return 0;
+    require('electron').clipboard.writeText(text);
+    return text.length;
+  });
+  ipcMain.handle('pdf:pages', (e, id) => {
+    const dir = store.bookDir(id);
+    const f = path.join(dir, 'book.pdf');
+    if (!fs.existsSync(f)) return 0;
+    try {
+      const out = require('child_process').execFileSync('pdfinfo', [f], { timeout: 15000 }).toString();
+      const m = out.match(/^Pages:\s+(\d+)/m);
+      if (m) return Number(m[1]);
+    } catch (err) {}
+    // 没有 pdfinfo 就数页对象（够用）
+    try {
+      const buf = fs.readFileSync(f).toString('latin1');
+      const c = (buf.match(/\/Type\s*\/Page[^s]/g) || []).length;
+      return c || 0;
+    } catch (err) { return 0; }
+  });
   // PDF 是否被「禁止复制」权限位锁住：必要时后台重写一份可复制的副本
   ipcMain.handle('pdf:prepare', (e, id) => {
     const r = pdfpass.prepare(id, (res) => {

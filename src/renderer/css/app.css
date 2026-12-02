@@ -294,6 +294,8 @@ input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.15); }
 .sel-sep { width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
 .sel-menu button.txt { padding: 0 8px; height: 24px; border-radius: 6px; font-size: 12.5px; }
 .sel-menu button.txt:hover { background: var(--hover); }
+.pdf-menu { flex-direction: column; align-items: stretch; gap: 2px; min-width: 108px; }
+.pdf-menu button.txt { text-align: left; height: 28px; padding: 0 10px; }
 
 .note-pop {
   position: absolute; z-index: 32; width: 300px; padding: 12px; border-radius: 12px;
