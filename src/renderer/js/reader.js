@@ -247,6 +247,7 @@ const Reader = (() => {
     R.ann.bookmarks = R.ann.bookmarks || [];
     R.ann.pdfNotes = R.ann.pdfNotes || [];
     R.ann.pdfMarks = R.ann.pdfMarks || [];
+    R.ann.pdfHighlights = R.ann.pdfHighlights || [];
     R.textCache.clear();
     R.searchIndex = null;
     R.nodes = null;
@@ -287,47 +288,42 @@ const Reader = (() => {
     touchLibrary();
   }
 
-  function pdfEmbed(id, note) {
-    const host = $('#pdf-host');
-    host.classList.remove('hidden');
-    host.innerHTML = '<div class="pdf-note"><span>' + esc(note.title || '') + ' · PDF</span>' +
-      '<span>' + esc(note.hint || '翻页与缩放在阅读区内完成') + '</span></div>' +
-      '<embed src="linuxreader://local/book/' + id + '/file?v=' + Date.now() + '" type="application/pdf">';
-  }
-
   function showPdf(meta) {
     frame().classList.add('hidden');
-    // 翻页热区会盖住 PDF 阅读器自己的工具栏/缩略图，PDF 模式下要关掉
     if (stage()) stage().classList.add('pdf-mode');
     R.pdfMode = true;
     R.pdfPage = 1;
     R.pdfPages = Number(meta.pages) || 0;
-    R.pdfNote = { title: meta.title || '', hint: '翻页与缩放在阅读区内完成' };
-    pdfEmbed(R.id, R.pdfNote);
-    if (api.pdfPages) {
-      Promise.resolve(api.pdfPages(R.id)).then((n) => {
-        if (R.id && n) { R.pdfPages = n; if (sideTab === 'toc') renderToc(); }
-      }).catch(() => {});
-    }
-    setSide(sideTab || 'toc', true);   // PDF 也要能开左侧栏（页码目录）
+    $('#pdf-host').classList.remove('hidden');
     $('#rb-chapter').textContent = 'PDF';
     $('#rb-pages').textContent = '';
     $('#progress').value = 0;
     $('#btn-add-pdf-note').classList.remove('hidden');
+    const title = meta.title || '';
+    PDFView.setMarksSource(() => R.ann.pdfHighlights || []);
+    PDFView.open(R.id, {
+      title: title,
+      hint: '选中文字可以复制、高亮、记笔记；Ctrl+滚轮缩放',
+      onPage: (page, pages) => {
+        if (!R.pdfMode) return;
+        R.pdfPage = page;
+        R.pdfPages = pages;
+        updateHeader();
+        updateBookmarkBtn();
+        $$('#toc-list .toc-item[data-page]').forEach((b) => b.classList.toggle('cur', Number(b.dataset.page) === page));
+      }
+    }).then(async (res) => {
+      R.pdfPages = res.pages;
+      if (meta.pages !== res.pages) { meta.pages = res.pages; api.saveMeta(R.id, meta).catch(() => {}); }
+      R.pdfToc = await PDFView.resolveOutline().catch(() => []);
+      if (sideTab === 'toc') renderToc();
+      updateHeader();
+    }).catch((err) => {
+      $('#pdf-host').innerHTML = '<div class="pdf-note"><span>打不开这份 PDF</span><span>' + esc(err.message || '') + '</span></div>';
+      toast('PDF 打开失败：' + (err.message || ''));
+    });
+    setSide(sideTab || 'toc', true);
     renderNotes(); renderBookmarks(); updateBookmarkBtn();
-    // 这份 PDF 若禁止复制，后台重写成可复制副本；做完自动刷新视图
-    const id = R.id;
-    if (api.preparePdf) {
-      Promise.resolve(api.preparePdf(id)).then((state) => {
-        if (state === 'running' && R.id === id) {
-          R.pdfNote.hint = '这份 PDF 带「禁止复制」权限，正在本机生成可复制副本（约 1–2 分钟），完成后自动刷新';
-          pdfEmbed(id, R.pdfNote);
-        } else if (state === 'no-gs' && R.id === id) {
-          R.pdfNote.hint = '这份 PDF 带「禁止复制」权限：装 ghostscript 后可自动解除';
-          pdfEmbed(id, R.pdfNote);
-        }
-      }).catch(() => {});
-    }
   }
 
   function close() {
@@ -339,12 +335,14 @@ const Reader = (() => {
     R.ready = false;
     if (stage()) stage().classList.remove('pdf-mode');
     R.pdfMode = false;
+    if (api.pdfSetMode) api.pdfSetMode(false);
     R.pdfPages = 0;
     $('#btn-add-pdf-note').classList.add('hidden');
     closePdfDlg();
     R.id = null;
     frame().src = 'about:blank';
     const host = $('#pdf-host');
+    if (window.PDFView) PDFView.close();
     host.classList.add('hidden'); host.innerHTML = '';
     frame().classList.remove('hidden');
     if (typeof Library !== 'undefined') Library.render();
@@ -1001,12 +999,10 @@ const Reader = (() => {
 
   /* ============================ 目录 / 笔记面板 ============================ */
   function jumpPdfPage(n) {
-    const em = $('#pdf-host embed');
-    if (!em || !n) return;
-    const base = em.getAttribute('src').split('#')[0];
+    if (!n || !window.PDFView || !PDFView.isOpen()) return;
     R.pdfPage = n;
-    em.setAttribute('src', base + '#page=' + n);
-    $$('#toc-list .toc-item').forEach((b) => b.classList.toggle('cur', Number(b.dataset.page) === n));
+    PDFView.goPage(n);
+    $$('#toc-list .toc-item[data-page]').forEach((b) => b.classList.toggle('cur', Number(b.dataset.page) === n));
     updateHeader();
     updateBookmarkBtn();
   }
@@ -1014,6 +1010,20 @@ const Reader = (() => {
   function renderPdfToc() {
     const box = $('#toc-list');
     const total = R.pdfPages || 0;
+    const out = (R.pdfToc || []).filter((t) => t.page > 0);
+    if (out.length) {
+      box.innerHTML = out.map((t) =>
+        '<button class="toc-item" data-page="' + t.page + '" style="padding-left:' + (10 + (t.level || 0) * 14) + 'px">' +
+        '<span class="toc-label">' + esc(t.label) + '</span>' +
+        '<span class="toc-pct">' + t.page + '</span></button>'
+      ).join('');
+      $$('#toc-list .toc-item').forEach((b) => {
+        b.onclick = () => jumpPdfPage(Number(b.dataset.page));
+        b.classList.toggle('cur', Number(b.dataset.page) === R.pdfPage);
+      });
+      updateHeader();
+      return;
+    }
     if (!total) {
       box.innerHTML = '<div class="note-empty">这本 PDF 还没读出页数。<br>点一下「目录」重试，或直接拖动 PDF 内部滚动。</div>';
       return;
@@ -1112,6 +1122,11 @@ const Reader = (() => {
   function renderPdfNotes() {
     const box = $('#notes-list');
     let list = (R.ann.pdfNotes || []).slice();
+    const marks = (R.ann.pdfHighlights || []).map((h) => ({
+      id: h.id, page: h.page, quote: h.text, note: h.note, color: h.color,
+      createdAt: h.createdAt, kind: 'hl'
+    }));
+    list = list.concat(marks);
     if (notesFilter === 'note') list = list.filter((a) => (a.note || '').trim());
     if (notesFilter === 'highlight') list = list.filter((a) => !(a.note || '').trim());
     list.sort((a, b) => a.page - b.page || (a.createdAt || 0) - (b.createdAt || 0));
@@ -1146,6 +1161,8 @@ const Reader = (() => {
       btn.onclick = async (e) => {
         e.stopPropagation();
         R.ann.pdfNotes = (R.ann.pdfNotes || []).filter((x) => x.id !== btn.dataset.del);
+        R.ann.pdfHighlights = (R.ann.pdfHighlights || []).filter((x) => x.id !== btn.dataset.del);
+        if (window.PDFView) PDFView.renderMarks();
         await saveAnnotations(); renderPdfNotes();
       };
     });
@@ -1215,7 +1232,7 @@ const Reader = (() => {
     pdfDlgAnn = null;
   }
 
-  async function openPdfNote(page, edit) {
+  async function openPdfNote(page, edit, presetQuote) {
     const dlg = ensurePdfDlg();
     pdfDlgPage = page || R.pdfPage || 1;
     pdfDlgAnn = edit || null;
@@ -1224,7 +1241,7 @@ const Reader = (() => {
     const pg = $('#pn-page');
     pg.value = pdfDlgPage;
     if (R.pdfPages) { pg.max = R.pdfPages; }
-    $('#pn-quote').value = (edit && edit.quote) || '';
+    $('#pn-quote').value = (edit && edit.quote) || presetQuote || '';
     $('#pn-note').value = (edit && edit.note) || '';
     paintPdfSwatches();
     dlg.classList.remove('hidden');
@@ -1280,6 +1297,21 @@ const Reader = (() => {
         renderNotes(); applyHighlights();
       };
     });
+  }
+
+  function copyPdfSelection(info) {
+    info = info || R.pdfSel || PDFView.selectionInfo();
+    if (!info || !info.text) { toast('先选中一段文字'); return; }
+    const done = () => { toast('已复制 ' + info.text.length + ' 字'); };
+    if (api.clipWrite) {
+      Promise.resolve(api.clipWrite(info.text)).then(done).catch(() => toast('复制失败'));
+    } else {
+      navigator.clipboard.writeText(info.text).then(done).catch(() => toast('复制失败'));
+    }
+  }
+
+  function pdfHighlights(page) {
+    return (R.ann.pdfHighlights || []).filter((h) => h.page === (page || R.pdfPage));
   }
 
   async function saveAnnotations() {
@@ -1755,6 +1787,20 @@ const Reader = (() => {
   }
 
   function addAnn(color) {
+    if (R.pdfMode) {
+      const info = R.pdfSel || PDFView.selectionInfo();
+      if (!info) return toast('先选中一段文字');
+      R.ann.pdfHighlights = R.ann.pdfHighlights || [];
+      R.ann.pdfHighlights.push({
+        id: uid('h'), page: R.pdfPage || 1, text: info.text, rects: info.rects,
+        color, note: '', createdAt: Date.now(), updatedAt: Date.now()
+      });
+      saveAnnotations();
+      hideSelMenu(); PDFView.clearSelection(); PDFView.renderMarks();
+      renderPdfNotes(); setSide('notes', true);
+      toast('已高亮');
+      return;
+    }
     if (!R.selOffsets) return;
     const loc1 = toLocalOff(R.selOffsets.start);
     const span1 = R.selOffsets.end - R.selOffsets.start;
@@ -1774,6 +1820,12 @@ const Reader = (() => {
   }
 
   function addNoteFromSelection() {
+    if (R.pdfMode) {
+      const info = R.pdfSel || PDFView.selectionInfo();
+      hideSelMenu();
+      openPdfNote(R.pdfPage || 1, null, info ? info.text : '');
+      return;
+    }
     if (!R.selOffsets) return;
     const loc2 = toLocalOff(R.selOffsets.start);
     const span2 = R.selOffsets.end - R.selOffsets.start;
@@ -2023,45 +2075,80 @@ const Reader = (() => {
       pdfEmbed(R.id, R.pdfNote);
       if (res.ok) toast('PDF 可以复制文字了');
     });
-    // PDF 是内嵌的 PDFium 插件，自身没有右键菜单，复制命令要转发给它
+    // PDF 用 pdf.js 渲染成普通 DOM，右键菜单在应用里画（只对 PDF 生效）
     const pdfHost = $('#pdf-host');
     if (pdfHost) {
       pdfHost.addEventListener('contextmenu', (e) => {
         if (!R.pdfMode) return;
         e.preventDefault();
-        const m = $('#pdf-menu') || (() => {
+        if (!document.getElementById('pdf-menu')) {
           const el = document.createElement('div');
           el.id = 'pdf-menu';
           el.className = 'sel-menu pdf-menu';
-          el.innerHTML = '<button class="txt" data-cmd="note">添加笔记…</button>' +
-            '<button class="txt" data-cmd="mark">标记本页为书签</button>' +
-            '<button class="txt" data-cmd="page">复制本页文字</button>' +
-            '<button class="txt" data-cmd="all">复制整本书</button>';
+          el.innerHTML = '<button class="txt" data-cmd="copy">复制选中内容</button>' +
+            '<button class="txt" data-cmd="note">添加笔记…</button>' +
+            '<button class="txt" data-cmd="mark">标记本页为书签</button>';
           document.body.appendChild(el);
           el.addEventListener('click', (ev) => {
             const b = ev.target.closest('[data-cmd]');
             if (!b) return;
             hidePdfMenu();
-            if (b.dataset.cmd === 'note') { openPdfNote(R.pdfPage || 1, null); return; }
+            const info = R.pdfSel || PDFView.selectionInfo();   // 点菜单会让选区收起，用打开菜单时的快照
+            if (b.dataset.cmd === 'copy') { copyPdfSelection(info); return; }
+            if (b.dataset.cmd === 'note') { openPdfNote(R.pdfPage || 1, null, info ? info.text : ''); return; }
             if (b.dataset.cmd === 'mark') { toggleBookmark(); return; }
-            const whole = b.dataset.cmd === 'all';
-            if (api.pdfCopyText) {
-              Promise.resolve(api.pdfCopyText(R.id, whole ? 0 : (R.pdfPage || 1))).then((n) => {
-                if (n) toast((whole ? '整本书' : '第 ' + (R.pdfPage || 1) + ' 页') + '的文字已复制（' + n + ' 字）');
-                else toast('没取到文字，可能这页是扫描图片');
-              }).catch(() => toast('复制失败'));
-            }
           });
-          return el;
-        })();
-        const rect = pdfHost.getBoundingClientRect();
-        R.pdfXY = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        m.style.left = Math.min(e.clientX, window.innerWidth - 140) + 'px';
-        m.style.top = Math.min(e.clientY, window.innerHeight - 60) + 'px';
+          setTimeout(() => document.addEventListener('mousedown', hidePdfMenu, { once: true }), 0);
+        }
+        const m = document.getElementById('pdf-menu');
+        const snap = PDFView.selectionInfo();
+        if (snap) R.pdfSel = snap;
+        const hasSel = !!(snap || R.pdfSel);
+        if (!hasSel) hideSelMenu();
+        m.style.left = Math.min(e.clientX, window.innerWidth - 150) + 'px';
+        m.style.top = Math.min(e.clientY, window.innerHeight - 84) + 'px';
         m.style.display = 'flex';
         m.style.position = 'fixed';
+        const copyBtn = m.querySelector('[data-cmd="copy"]');
+        copyBtn.disabled = !hasSel;
+        copyBtn.style.opacity = hasSel ? '1' : '.45';
         setTimeout(() => document.addEventListener('mousedown', hidePdfMenu, { once: true }), 0);
       });
+
+      // 选中文字后弹高亮/笔记菜单（和 EPUB 一致）
+      pdfHost.addEventListener('mouseup', (e) => {
+        if (!R.pdfMode) return;
+        if (e.target.closest('#pdf-menu')) return;
+        setTimeout(() => {
+          const info = PDFView.selectionInfo();
+          if (!info) { hideSelMenu(); return; }
+          const r = (window.getSelection().getRangeAt(0) || {}).getBoundingClientRect
+            ? window.getSelection().getRangeAt(0).getBoundingClientRect()
+            : { left: e.clientX, top: e.clientY - 40, width: 0 };
+          R.pdfSel = info;
+          showSelMenu({ left: r.left, top: r.top, width: r.width }, info.text);
+        }, 10);
+      });
+
+      // 滚轮翻页；Ctrl+滚轮缩放
+      pdfHost.addEventListener('wheel', (e) => {
+        if (!R.pdfMode) return;
+        if (e.ctrlKey) {
+          e.preventDefault();
+          PDFView.setZoom(PDFView.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
+          return;
+        }
+        const sc = document.getElementById('pdf-scroll');
+        if (sc) {
+          const atBottom = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4;
+          const atTop = sc.scrollTop <= 0;
+          if (e.deltaY > 0 ? !atBottom : !atTop) return;   // 页内还能滚，先滚到边再翻页
+        }
+        clearTimeout(R.pdfWheelT);
+        R.pdfWheelT = setTimeout(() => {
+          if (e.deltaY > 0) PDFView.next(); else if (e.deltaY < 0) PDFView.prev();
+        }, 60);
+      }, { passive: false });
     }
     $('#btn-back-lib').onclick = () => close();
     $('#zone-prev').onclick = () => turn(-1);
@@ -2084,11 +2171,13 @@ const Reader = (() => {
     $('#sel-note').onclick = (e) => { e.stopPropagation(); addNoteFromSelection(); };
     $('#sel-copy').onclick = (e) => {
       e.stopPropagation();
+      if (R.pdfMode) { copyPdfSelection(R.pdfSel || PDFView.selectionInfo()); hideSelMenu(); return; }
       if (R.win) { try { R.win.navigator.clipboard.writeText(R.win.getSelection().toString()); toast('已复制'); } catch (err) {} }
       hideSelMenu();
     };
     $('#sel-search').onclick = (e) => {
       e.stopPropagation();
+      if (R.pdfMode) { hideSelMenu(); toast('PDF 暂不支持全文搜索'); return; }
       const q = R.win.getSelection().toString().trim().slice(0, 30);
       hideSelMenu();
       if (q) { openSearch(); $('#book-search-input').value = q; doSearch(); }
@@ -2427,7 +2516,7 @@ const Reader = (() => {
     _dev: { layout, applyStyles, applySettings, captureAnchor, restoreAnchor, pointOfOffset, currentOffset, get R() { return R; } },
     get chapterIndex() { return R.chapterIndex; }, get doc() { return R.doc; },
     get ann() { return R.ann; }, get toc() { return R.toc; },
-    goPage, jumpPdfPage, updateProgressUi, renderToc, renderNotes, doSearch, openSearch, closeSearch,
+    goPage, jumpPdfPage, pdfHighlights, copyPdfSelection, updateProgressUi, renderToc, renderNotes, doSearch, openSearch, closeSearch,
     syncSettingsUi, saveSettings, layout, applyHighlights,
     typeControlsHtml, bindTypeControls, renderAaPanel, setSide, renderBookmarks, setMode
   };

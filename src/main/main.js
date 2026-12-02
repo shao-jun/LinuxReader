@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, Menu, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -260,6 +260,9 @@ function registerIpc() {
       return text.replace(/\n{3,}/g, '\n\n').trim();
     } catch (err) { return ''; }
   });
+  ipcMain.handle('clip:write', (e, text) => {
+    try { require('electron').clipboard.writeText(String(text || '')); return true; } catch (err) { return false; }
+  });
   ipcMain.handle('clip:text', () => {
     try { return require('electron').clipboard.readText() || ''; } catch (err) { return ''; }
   });
@@ -415,6 +418,8 @@ if (!gotLock) { app.quit(); } else {
   });
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
+    // PDF 阅读器是 Chromium 自带的插件，跑在独立的 webContents 里（type=remote），
+    // 页面 DOM 收不到它里面的右键；只有它自己的 context-menu 事件能拿到。EPUB 完全不受影响。
     setupProtocol();
     await detectTts();
     registerIpc();

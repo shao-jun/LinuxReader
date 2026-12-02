@@ -1,6 +1,6 @@
 {
   "name": "linuxreader",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "description": "LinuxReader —— Linux 桌面电子书阅读器（EPUB/PDF、高亮笔记、歌词模式、WebDAV 同步）",
   "main": "src/main/main.js",
   "author": "shao-jun <shao-jun@users.noreply.github.com>",
@@ -12,5 +12,8 @@
   },
   "devDependencies": {
     "electron": "33.4.11"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^3.11.174"
   }
 }
