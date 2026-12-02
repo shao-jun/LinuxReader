@@ -303,7 +303,8 @@ const Reader = (() => {
     PDFView.setMarksSource(() => R.ann.pdfHighlights || []);
     PDFView.open(R.id, {
       title: title,
-      hint: '选中文字可以复制、高亮、记笔记；Ctrl+滚轮缩放',
+      mode: (S.settings.mode === 'scroll' ? 'scroll' : 'paged'),
+      hint: S.settings.mode === 'scroll' ? '上下滚动阅读；选中文字可以复制、高亮、记笔记；Ctrl+滚轮缩放' : '翻页阅读；选中文字可以复制、高亮、记笔记；Ctrl+滚轮缩放',
       onPage: (page, pages) => {
         if (!R.pdfMode) return;
         R.pdfPage = page;
@@ -2138,6 +2139,7 @@ const Reader = (() => {
           PDFView.setZoom(PDFView.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
           return;
         }
+        if (PDFView.mode === 'scroll') return;   // 滚动模式由容器自己滚，滚到底也不跳页
         const sc = document.getElementById('pdf-scroll');
         if (sc) {
           const atBottom = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4;

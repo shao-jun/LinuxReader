@@ -119,19 +119,24 @@ function setupProtocol() {
 }
 
 function createWindow() {
+  // LR_HEADLESS=1：自动化测试用。窗口挪到屏幕外、不进任务栏、不抢焦点，
+  // 免得每次回归都在用户桌面上弹一堆窗口。
+  const headless = !!process.env.LR_HEADLESS;
   mainWindow = new BrowserWindow({
     width: 1320, height: 860, minWidth: 980, minHeight: 640,
     frame: false, backgroundColor: '#f4f4f6', show: false,
+    skipTaskbar: headless,
     title: 'LinuxReader',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: false,
-      plugins: true, spellcheck: false, webSecurity: true
+      plugins: true, spellcheck: false, webSecurity: true,
+      backgroundThrottling: false
     }
   });
   mainWindow.loadURL('linuxreader://local/app/index.html');
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+    if (!headless) mainWindow.show();   // 测试模式下窗口始终不显示，桌面不会被打扰
     if (process.argv.includes('--dev')) mainWindow.webContents.openDevTools({ mode: 'detach' });
     const importIdx = process.argv.indexOf('--import');
     if (importIdx > -1 && process.argv[importIdx + 1]) {

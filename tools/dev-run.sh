@@ -5,6 +5,7 @@
 # 用法：
 #   tools/dev-run.sh [端口=9319] [名字=dev]
 #   tools/dev-run.sh 9319 pdf2        -> LR_DATA=/tmp/lrdata_pdf2 LR_PROFILE=/tmp/lrdev_pdf2
+# 默认 LR_HEADLESS=1：窗口不显示、不进任务栏，不会打断用户干活；要肉眼看界面才传 LR_HEADLESS=0。
 # 停止：tools/dev-stop.sh [端口]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,6 +30,7 @@ setsid env \
   XAUTHORITY="$HOME/.Xauthority" \
   LR_DATA="$DATA" \
   LR_PROFILE="$PROFILE" \
+  LR_HEADLESS="${LR_HEADLESS:-1}" \
   ./node_modules/.bin/electron . --no-sandbox --remote-debugging-port="$PORT" \
   >>"$LOG" 2>&1 </dev/null &
 

@@ -243,6 +243,16 @@ input, select { font-family: inherit; font-size: inherit; color: inherit; }
   padding: 18px 24px 42px; background: #525659;
 }
 .pdf-page { position: relative; background: #fff; box-shadow: 0 6px 26px rgba(0,0,0,.38); flex: none; }
+/* 滚动模式：所有页竖着排，页与页之间留白，滚起来是连续的 */
+.pdf-scroll.pdf-flow {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: 18px; padding-bottom: 60px;
+  overflow-anchor: none;   /* 懒渲染的占位块高度会变，禁止浏览器自动挪滚动位置 */
+}
+.pdf-holder { position: relative; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.32); flex: none; }
+.pdf-holder canvas { display: block; }
+.pdf-holder .textLayer { position: absolute; left: 0; top: 0; }
+.pdf-holder .pdf-marks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 .pdf-page canvas { display: block; }
 .textLayer {
   position: absolute; left: 0; top: 0; overflow: hidden; opacity: 1; line-height: 1;
