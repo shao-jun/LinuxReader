@@ -250,7 +250,11 @@ input, select { font-family: inherit; font-size: inherit; color: inherit; }
 }
 /* 应用整体禁用了选择，PDF 正文要放开 */
 .pdf-page, .textLayer, .textLayer * { user-select: text; -webkit-user-select: text; }
-.textLayer span { position: absolute; white-space: pre; transform-origin: 0% 0%; cursor: text; }
+/* 文字层只负责选中，真正可见的字是 canvas 画的；不设透明就会和画布叠出重影 */
+.textLayer span, .textLayer br {
+  position: absolute; white-space: pre; transform-origin: 0% 0%; cursor: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+}
 .textLayer ::selection { background: rgba(70,130,255,.3); }
 .pdf-marks { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 .pdf-mark { position: absolute; opacity: .42; border-radius: 2px; }
